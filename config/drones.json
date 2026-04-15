@@ -1,0 +1,16 @@
+{
+  "friendly": [
+    {
+      "systemId": 1,
+      "name": "Alpha",
+      "source": "udp:0.0.0.0:14550",
+      "color": "#22c55e"
+    },
+    {
+      "systemId": 2,
+      "name": "Bravo",
+      "source": "udp:192.168.1.51:14560",
+      "color": "#3b82f6"
+    }
+  ]
+}

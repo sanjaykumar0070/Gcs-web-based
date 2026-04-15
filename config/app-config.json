@@ -1,0 +1,11 @@
+{
+  "port": 4000,
+  "mavlinkUdp": "udpin:0.0.0.0:14550",
+  "heartbeatTimeoutMs": 5000,
+  "maxTrailPoints": 100,
+  "geofence": {
+    "enabled": false,
+    "center": { "lat": 17.4849, "lng": 78.4138 },
+    "radiusMeters": 5000
+  }
+}
