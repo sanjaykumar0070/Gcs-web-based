@@ -26,6 +26,15 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 
 const drones = new Map();
 
+const streamsDir = path.join(__dirname, "streams");
+const activeStreams = new Map();
+
+if (!fs.existsSync(streamsDir)) {
+  fs.mkdirSync(streamsDir, { recursive: true });
+}
+
+app.use('/streams', express.static(streamsDir));
+
 function haversineMeters(a, b) {
   const R = 6371000;
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -70,38 +79,22 @@ function isSuspicious(payload, current) {
 
 function classifyDrone(systemId, source, suspiciousFlags) {
   const known = friendlyIndex.get(Number(systemId));
-  if (!known) {
+  // If drone exists in config, always mark friendly
+  if (known) {
     return {
-      status: 'enemy',
-      reason: 'unknown_system_id',
-      color: '#ef4444',
-      name: `Unknown-${systemId}`
-    };
-  }
-
-  if (known.source && source && known.source !== source) {
-    return {
-      status: 'enemy',
-      reason: 'unexpected_source',
-      color: '#ef4444',
+      status: 'friendly',
+      reason: 'whitelist_match',
+      color: known.color || '#22c55e',
       name: known.name || `Drone-${systemId}`
     };
   }
 
-  if (suspiciousFlags.length > 0) {
-    return {
-      status: 'enemy',
-      reason: suspiciousFlags.join(','),
-      color: '#ef4444',
-      name: known.name || `Drone-${systemId}`
-    };
-  }
-
+  // Unknown drone fallback
   return {
     status: 'friendly',
-    reason: 'whitelist_match',
-    color: known.color || '#22c55e',
-    name: known.name || `Drone-${systemId}`
+    reason: 'auto_detected',
+    color: '#22c55e',
+    name: `Drone-${systemId}`
   };
 }
 
@@ -115,15 +108,15 @@ function normalizeDroneState(incoming) {
 
   const suspiciousFlags = isSuspicious(incoming, existing);
   const identity = classifyDrone(systemId, incoming.source || existing.source, suspiciousFlags);
+  const configDrone = friendlyIndex.get(Number(systemId));
 
   const next = {
     ...existing,
     systemId,
     name: identity.name,
     source: incoming.source || existing.source,
+    rtspUrl: configDrone?.rtspUrl || existing.rtspUrl || null,
     markerColor: identity.color,
-    identityStatus: identity.status,
-    identityReason: identity.reason,
     battery: incoming.battery ?? existing.battery ?? null,
     signal: incoming.signal ?? existing.signal ?? null,
     altitude: incoming.altitude ?? existing.altitude ?? null,
@@ -155,6 +148,59 @@ function broadcast(message) {
       client.send(serialized);
     }
   }
+}
+
+function startRTSPStream(droneId, rtspUrl) {
+  if (activeStreams.has(droneId)) {
+    activeStreams.get(droneId).kill('SIGTERM');
+    activeStreams.delete(droneId);
+  }
+
+  const droneStreamDir = path.join(streamsDir, droneId);
+
+  if (fs.existsSync(droneStreamDir)) {
+    fs.rmSync(droneStreamDir, { recursive: true, force: true });
+  }
+
+  fs.mkdirSync(droneStreamDir, { recursive: true });
+
+  const outputPath = path.join(droneStreamDir, 'index.m3u8');
+
+  console.log(`Starting RTSP stream for ${droneId}`);
+
+  const ffmpegProcess = spawn('ffmpeg', [
+    '-rtsp_transport', 'tcp',
+    '-fflags', 'nobuffer',
+    '-flags', 'low_delay',
+    '-i', rtspUrl,
+
+    '-an',
+    '-c:v', 'libx264',
+    '-preset', 'ultrafast',
+    '-tune', 'zerolatency',
+    '-g', '15',
+
+    '-f', 'hls',
+    '-hls_time', '1',
+    '-hls_list_size', '3',
+    '-hls_flags', 'delete_segments+append_list+omit_endlist',
+
+    '-hls_segment_filename',
+    path.join(droneStreamDir, 'segment_%03d.ts'),
+
+    path.join(droneStreamDir, 'index.m3u8')
+  ]);
+
+  ffmpegProcess.stderr.on('data', (data) => {
+    console.log(`[FFMPEG ${droneId}] ${data}`);
+  });
+
+  ffmpegProcess.on('close', () => {
+    console.log(`Stream stopped for ${droneId}`);
+    activeStreams.delete(droneId);
+  });
+
+  activeStreams.set(droneId, ffmpegProcess);
 }
 
 const pythonBridge = spawn('python', ['mavlink_bridge.py', configPath], {
@@ -204,6 +250,51 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/drones', (_req, res) => {
   res.json({ drones: getFleetSnapshot() });
+});
+
+app.get('/api/start-stream/:droneId', async (req, res) => {
+  const { droneId } = req.params;
+  const { rtspUrl } = req.query;
+
+  if (!rtspUrl) {
+    return res.status(400).json({
+      ok: false,
+      error: 'rtspUrl is required'
+    });
+  }
+
+  startRTSPStream(droneId, rtspUrl);
+
+  const playlistPath = path.join(
+    streamsDir,
+    droneId,
+    'index.m3u8'
+  );
+
+  let attempts = 0;
+  const maxAttempts = 20;
+
+  const waitForFile = setInterval(() => {
+    if (fs.existsSync(playlistPath)) {
+      clearInterval(waitForFile);
+
+      return res.json({
+        ok: true,
+        streamUrl: `http://localhost:${appConfig.port}/streams/${droneId}/index.m3u8`
+      });
+    }
+
+    attempts++;
+
+    if (attempts >= maxAttempts) {
+      clearInterval(waitForFile);
+
+      return res.status(500).json({
+        ok: false,
+        error: 'Stream file not created'
+      });
+    }
+  }, 500);
 });
 
 app.post('/api/command', (req, res) => {

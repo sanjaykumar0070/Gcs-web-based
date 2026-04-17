@@ -50,7 +50,7 @@ def ensure_vehicle(system_id: int) -> Dict[str, Any]:
     if system_id not in vehicles:
         vehicles[system_id] = {
             "systemId": system_id,
-            "source": "udp",
+            "source": MAVLINK_UDP,
             "position": None,
             "home": None,
             "battery": None,
@@ -190,7 +190,6 @@ def handle_message(master, msg):
             drone["ekfOk"] = bool(base_mode is not None)
         except Exception:
             pass
-        publish_vehicle(system_id)
 
     elif msg_type == 'GLOBAL_POSITION_INT':
         lat = msg.lat / 1e7
@@ -341,6 +340,7 @@ def mavlink_loop():
     master = mavutil.mavlink_connection(MAVLINK_UDP)
     master.wait_heartbeat(timeout=30)
     emit("log", {"level": "info", "message": "MAVLink heartbeat received"})
+    emit("log", {"level": "info", "message": f"Connected to system {master.target_system}"})
 
     try:
         request_full_telemetry(master, master.target_system or 1, master.target_component or 1)

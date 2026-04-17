@@ -5,7 +5,7 @@ export default function DroneList({ fleet, selectedId, onSelect }) {
     <div className="panel">
       <div className="panel-header">
         <h2>Fleet</h2>
-        <span>Friendly / Enemy</span>
+        <span>{fleet.length} Drone(s)</span>
       </div>
 
       <div className="fleet-list">
@@ -17,17 +17,21 @@ export default function DroneList({ fleet, selectedId, onSelect }) {
           >
             <div className="fleet-item-title-row">
               <strong>{drone.name}</strong>
-              <span
-                className={`pill ${drone.identityStatus === 'friendly' ? 'friendly' : 'enemy'}`}
-              >
-                {drone.identityStatus}
-              </span>
             </div>
-            <div className="fleet-subtext">ID: {drone.systemId} · Mode: {drone.mode}</div>
-            <div className="fleet-subtext">Reason: {drone.identityReason}</div>
+
+            <div className="fleet-subtext">
+              ID: {drone.systemId} · Mode: {drone.mode}
+            </div>
+
+            <div className="fleet-subtext">
+              Source: {drone.source || 'N/A'}
+            </div>
           </button>
         ))}
-        {fleet.length === 0 && <div className="empty">Waiting for telemetry…</div>}
+
+        {fleet.length === 0 && (
+          <div className="empty">Waiting for telemetry…</div>
+        )}
       </div>
     </div>
   );
