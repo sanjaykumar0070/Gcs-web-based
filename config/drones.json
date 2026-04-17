@@ -4,13 +4,15 @@
       "systemId": 1,
       "name": "Alpha",
       "source": "udp:0.0.0.0:14550",
-      "color": "#22c55e"
+      "color": "#22c55e",
+      "rtspUrl": "rtsp://100.119.17.108:8554/live"
     },
     {
       "systemId": 2,
       "name": "Bravo",
       "source": "udp:192.168.1.51:14560",
-      "color": "#3b82f6"
+      "color": "#3b82f6",
+      "rtspUrl": "rtsp://192.168.1.102:8554/live"
     }
   ]
 }

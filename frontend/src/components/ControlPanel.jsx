@@ -15,8 +15,8 @@ export default function ControlPanel({ selectedDrone }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  const isEnemy = selectedDrone?.identityStatus === 'enemy';
-  const disabled = !selectedDrone || busy || isEnemy;
+  // Removed enemy restriction
+  const disabled = !selectedDrone || busy;
 
   const doAction = async (action) => {
     if (!selectedDrone) return;
@@ -45,14 +45,11 @@ export default function ControlPanel({ selectedDrone }) {
 
       {selectedDrone && (
         <div className="notice" style={{ marginBottom: '12px' }}>
-          <strong>ID:</strong> {selectedDrone.systemId}{' '}
-          <strong style={{ marginLeft: '12px' }}>Mode:</strong> {selectedDrone.mode || 'UNKNOWN'}{' '}
-          <strong style={{ marginLeft: '12px' }}>Armed:</strong> {selectedDrone.armed ? 'Yes' : 'No'}
-          {selectedDrone.identityStatus && (
-            <>
-              <strong style={{ marginLeft: '12px' }}>Type:</strong> {selectedDrone.identityStatus}
-            </>
-          )}
+          <strong>ID:</strong> {selectedDrone.systemId}
+          <strong style={{ marginLeft: '12px' }}>Mode:</strong>{' '}
+          {selectedDrone.mode || 'UNKNOWN'}
+          <strong style={{ marginLeft: '12px' }}>Armed:</strong>{' '}
+          {selectedDrone.armed ? 'Yes' : 'No'}
         </div>
       )}
 
@@ -96,12 +93,6 @@ export default function ControlPanel({ selectedDrone }) {
           TAKEOFF
         </button>
       </div>
-
-      {isEnemy && (
-        <div className="notice" style={{ color: 'red' }}>
-          Controls disabled for enemy drone.
-        </div>
-      )}
 
       {message && <div className="notice">{message}</div>}
     </div>
